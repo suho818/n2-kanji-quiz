@@ -13,6 +13,8 @@
 - 녹음 음성: 단어·예문 1,810개를 Microsoft 신경망 음성(ja-JP-NanamiNeural)으로 미리 만든 mp3 (audio/). 없으면 기기 음성으로 대체
 - 듣기 모드: 발음 → 한자
 - 오답노트는 브라우저에 저장됨
+- 안 푼 문제부터 출제 (설정에서 끌 수 있음)
+- 새 버전 알림: 홈 화면에 추가한 웹앱이 서버의 새 버전을 찾으면 위쪽에 '새로고침' 알림을 띄움. index.html을 고칠 때마다 `<meta name="app-build">` 값을 바꿔야 알림이 뜸
 - 한자 정보: 훈음·정자·획수, 음독/훈독, 이 단어에서 읽힌 방식(탁음화·촉음화), 같은 한자가 들어간 다른 기출어
 
 한자 음독·훈독 데이터: [KANJIDIC2](https://www.edrdg.org/wiki/index.php/KANJIDIC_Project) © EDRDG, CC BY-SA 4.0

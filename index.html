@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="app-build" content="2026-11-30.2">
 <title>N2 문자·어휘 기출 퀴즈</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -143,6 +144,17 @@ details .inner { padding: 0 18px 16px; display: grid; gap: 12px; }
 .toggle input { width: 20px; height: 20px; accent-color: var(--accent); }
 .note { margin: 0; font-size: 13px; color: var(--muted); }
 .note.warn { color: var(--pen); }
+/* 새 버전 알림: 홈 화면 웹앱에는 새로고침 버튼이 없어서 */
+.update {
+  position: fixed; z-index: 50; left: 12px; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 10px);
+  max-width: 536px; margin: 0 auto; display: flex; align-items: center; gap: 8px;
+  padding: 8px 8px 8px 16px; border-radius: 12px; background: var(--accent); color: var(--paper);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18); font-size: 14.5px;
+}
+.update[hidden] { display: none; }
+.update p { margin: 0; flex: 1; line-height: 1.4; }
+.update button { border: 0; border-radius: 9px; min-height: 40px; padding: 0 14px; font-size: 14.5px; font-weight: 600; background: var(--paper); color: var(--accent); }
+.update button.later { background: transparent; color: inherit; padding: 0 8px; font-weight: 500; opacity: .85; }
 .start-note { margin: -6px 2px 0; font-size: 13.5px; color: var(--muted); text-align: center; text-wrap: balance; }
 .start-note b { color: var(--ink); font-weight: 700; }
 .voice-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; font-size: 15px; }
@@ -298,6 +310,11 @@ h2 { font-size: 16px; margin: 0; }
 </style>
 </head>
 <body>
+<div class="update" id="update" role="status" hidden>
+  <p>새 버전이 나왔어요. 푼 기록은 그대로예요.</p>
+  <button id="update-go">새로고침</button>
+  <button class="later" id="update-later">나중에</button>
+</div>
 <main>
 
 <!-- 홈 -->
@@ -398,6 +415,7 @@ h2 { font-size: 16px; margin: 0; }
       <p class="note" id="voice-help">발음은 이 기기에 깔린 일본어 음성으로 나와요. 이름에 Natural · Online · Enhanced · Premium · Google 이 붙은 음성이 더 자연스러워요. 무음 모드면 소리가 안 날 수 있어요.</p>
       <button class="reset" id="reset">학습 기록 지우기</button>
       <p class="note" id="reset-msg" hidden></p>
+      <p class="note" id="app-ver"></p>
     </div>
   </details>
   <p class="credit">한자 음독·훈독: <a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project">KANJIDIC2</a> (EDRDG, CC BY-SA 4.0)</p>
@@ -3768,6 +3786,32 @@ $("#reset").addEventListener("click", () => {
   }
   store.s = {}; save(); m.dataset.armed = ""; m.textContent = "기록을 지웠어요."; renderHome();
 });
+
+// ---- 새 버전 알림 ----
+// 홈 화면에 추가한 웹앱은 다시 열어도 예전 화면이 그대로 떠서, 서버의 app-build 값과 비교해 알려줌
+const BUILD = document.querySelector('meta[name="app-build"]').content;
+$("#app-ver").textContent = "앱 버전 " + BUILD;
+let updBusy = false, updLast = 0, updSkip = "";
+async function checkUpdate(force) {
+  if (!/^https?:$/.test(location.protocol) || updBusy || !$("#update").hidden) return;
+  if (!force && Date.now() - updLast < 60000) return;
+  updBusy = true; updLast = Date.now();
+  try {
+    // cache: "reload" → 저장된 사본을 건너뛰고 받아온 뒤, 그 사본도 새것으로 바꿔 둠
+    const res = await fetch(location.href.split("#")[0], { cache: "reload" });
+    const m = res.ok && (await res.text()).match(/<meta name="app-build" content="([^"]+)"/);
+    if (m && m[1] !== BUILD && m[1] !== updSkip) {
+      $("#update").hidden = false;
+      $("#update").dataset.v = m[1];
+    }
+  } catch (e) {}
+  updBusy = false;
+}
+$("#update-go").addEventListener("click", () => location.reload());
+$("#update-later").addEventListener("click", () => { updSkip = $("#update").dataset.v; $("#update").hidden = true; });
+setTimeout(() => checkUpdate(true), 1500);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(); });
+window.addEventListener("pageshow", e => { if (e.persisted) checkUpdate(true); });
 
 // ---- 퀴즈 ----
 let Q = null;
