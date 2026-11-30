@@ -143,6 +143,8 @@ details .inner { padding: 0 18px 16px; display: grid; gap: 12px; }
 .toggle input { width: 20px; height: 20px; accent-color: var(--accent); }
 .note { margin: 0; font-size: 13px; color: var(--muted); }
 .note.warn { color: var(--pen); }
+.start-note { margin: -6px 2px 0; font-size: 13.5px; color: var(--muted); text-align: center; text-wrap: balance; }
+.start-note b { color: var(--ink); font-weight: 700; }
 .voice-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; font-size: 15px; }
 .voice-row select { min-width: 0; width: 100%; font: inherit; font-size: 14px; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--rule); background: var(--sheet); color: var(--ink); }
 .reset { background: none; border: 0; padding: 0; font-size: 13px; color: var(--muted); text-decoration: underline; justify-self: start; }
@@ -376,10 +378,13 @@ h2 { font-size: 16px; margin: 0; }
   </fieldset>
 
   <button class="primary" id="start">시작하기</button>
+  <p class="start-note" id="start-note"></p>
 
   <details class="sheet">
     <summary>소리 · 기록 설정</summary>
     <div class="inner">
+      <label class="toggle" for="opt-fresh">안 푼 문제부터 내기 <input type="checkbox" id="opt-fresh"></label>
+      <p class="note">끄면 범위 전체에서 골고루 내고, 틀렸던 문제를 더 자주 내요.</p>
       <label class="toggle" for="opt-auto">답한 뒤 발음(문장형은 문장 전체) 자동 재생 <input type="checkbox" id="opt-auto"></label>
       <label class="toggle" for="opt-slow">조금 천천히 읽기 <input type="checkbox" id="opt-slow"></label>
       <label class="toggle" for="opt-rec">녹음된 자연스러운 음성 쓰기 <input type="checkbox" id="opt-rec"></label>
@@ -3535,7 +3540,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;",
 
 // ---- 저장 (이 브라우저에만) ----
 const KEY = "n2kanji-v1";
-const store = { s: {}, set: { set: "yomi", mode: "read", range: "A", count: 20, auto: true, slow: false, kanji: true, voice: "auto", rec: true } };
+const store = { s: {}, set: { set: "yomi", mode: "read", range: "A", count: 20, auto: true, slow: false, kanji: true, voice: "auto", rec: true, fresh: true } };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || "null");
   if (saved) { store.s = saved.s || {}; Object.assign(store.set, saved.set || {}); }
@@ -3727,6 +3732,8 @@ function renderHome() {
   $("#counts").innerHTML = COUNTS.map(n =>
     `<input class="sr" type="radio" name="count" id="ct-${n}" value="${n}" ${store.set.count === n ? "checked" : ""}>` +
     `<label class="chip" for="ct-${n}">${n ? n + "문제" : "전부"}</label>`).join("");
+  $("#opt-fresh").checked = store.set.fresh;
+  updateStartNote();
   $("#opt-auto").checked = store.set.auto;
   $("#opt-slow").checked = store.set.slow;
   $("#opt-kanji").checked = store.set.kanji;
@@ -3742,6 +3749,7 @@ document.addEventListener("change", e => {
   if (t.name === "mode") store.set.mode = t.value;
   else if (t.name === "range") store.set.range = t.value;
   else if (t.name === "count") store.set.count = +t.value;
+  else if (t.id === "opt-fresh") store.set.fresh = t.checked;
   else if (t.id === "opt-auto") store.set.auto = t.checked;
   else if (t.id === "opt-slow") store.set.slow = t.checked;
   else if (t.id === "opt-kanji") store.set.kanji = t.checked;
@@ -3749,6 +3757,7 @@ document.addEventListener("change", e => {
   else if (t.id === "opt-voice") { store.set.voice = t.value; speak("日本語能力試験、合格しましょう。"); }
   else return;
   save();
+  updateStartNote();
 });
 $("#voice-test").addEventListener("click", () => speak("詳細を確認してから、実践してください。"));
 $("#reset").addEventListener("click", () => {
@@ -3763,14 +3772,29 @@ $("#reset").addEventListener("click", () => {
 // ---- 퀴즈 ----
 let Q = null;
 function choose(list, n) {
+  const fresh = store.set.fresh;
   const ranked = list.map(w => {
     const s = store.s[w.id];
     let p = Math.random();
-    if (!s) p += 0.6;
+    // 안 푼 문제부터: 한 번도 안 푼 문제가 항상 먼저 뽑히고, 나머지는 틀린 것 우선
+    if (!s) p += fresh ? 10 : 0.6;
     else { if (isWrong(w.id)) p += 1.2; if (s.st >= 2) p -= 0.4; }
-    return { w, p };
+    return { w, p, isNew: !s };
   }).sort((a, b) => b.p - a.p);
-  return shuffle(ranked.slice(0, n || list.length).map(x => x.w));
+  const picked = ranked.slice(0, n || list.length);
+  if (!fresh) return shuffle(picked.map(x => x.w));
+  // 한 회 안에서도 안 푼 문제를 앞에 (중간에 그만둬도 안 푼 것부터 풀린 상태)
+  return [...shuffle(picked.filter(x => x.isNew).map(x => x.w)), ...shuffle(picked.filter(x => !x.isNew).map(x => x.w))];
+}
+function updateStartNote() {
+  const el = $("#start-note"), k = store.set.range;
+  const unitN = store.set.set === "gram" ? "문제" : "단어";
+  const list = pool(k), left = list.filter(w => !store.s[w.id]).length;
+  if (k === "WRONG") { el.textContent = "오답노트에 있는 " + unitN + "를 풀어요. 2번 연속 맞히면 빠져요."; return; }
+  if (!store.set.fresh) { el.textContent = "범위 전체에서 골고루 나와요. 안 푼 " + unitN + " " + left + "개 남음"; return; }
+  el.innerHTML = left
+    ? `이 범위에서 안 푼 ${unitN} <b>${left}개</b>부터 나와요.`
+    : `이 범위는 다 풀어봤어요. 틀렸던 ${unitN} 위주로 나와요.`;
 }
 function startQuiz(items, mode, rangeKey, set) {
   if (!items.length) return;
